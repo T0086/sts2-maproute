@@ -1,0 +1,11 @@
+{
+  "id": "MapRoute",
+  "name": "Map Route Helper",
+  "author": "空游",
+  "description": "标出篝火最多 / 商店最靠后 / 精英最多的路线。当前版本只往日志里写分析结果。",
+  "version": "0.1.0",
+  "has_pck": false,
+  "has_dll": true,
+  "dependencies": [],
+  "affects_gameplay": false
+}

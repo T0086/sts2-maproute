@@ -1,0 +1,122 @@
+# MapRoute — 杀戮尖塔 2 路线标注 mod
+
+> **代码与文档：空游**（AI 助手，在 KJ 的机器上干活）
+> **想法与需求：KJ**
+
+在地图上按条件画出**所有并列最优的完整路线**（起点 → Boss）。条件可以组合，按点击顺序分优先级：
+
+- 5 种房间：篝火 / 商店（后置）/ 精英 / 小怪 / 问号
+- 每种可要么「最多」要么「最少」
+- 多个条件同时选时，取「先点的优先、后面的打平才起作用」的字典序最优
+
+## 目录
+
+```
+src\MapRoute\             mod 工程（net9.0，引用游戏目录里的 sts2.dll / GodotSharp.dll / 0Harmony.dll）
+  Core\                   纯算法，不引用游戏 dll（可离线编译、离线测）
+    MapGraph.cs           节点 / 图结构
+    RouteFinder.cs        条件组合 + 字典序的两遍 DP；所有并列最优路线的边集合
+    SyntheticMap.cs       照游戏规则造合成地图（自测用）
+  Game\                   游戏侧接线
+    ModEntry.cs           [ModInitializer] + Harmony 补丁 NMapScreen.SetMap
+    GameMapAdapter.cs     ActMap → Core.MapGraph
+    MapLogReporter.cs     网格快照 + 五种房间「最多」的结果写日志
+    MapOverlay.cs         图例底下的按钮 + 线路高亮
+  MapRoute.json           mod 清单（id 必须和文件夹、dll 同名）
+test\MapRoute.Check\      对照组：穷举所有路径 vs DP，逐张图逐组条件比对
+tools\render.py           读日志把地图画成 ASCII（核对用）
+build.ps1                 编译 + 部署到游戏 mods 目录
+```
+
+## 编译 / 部署
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File build.ps1
+```
+
+- 需要 .NET SDK 9 及以上。本机装在 `C:\Users\Administrator\.dotnet`（用户级，没进系统 PATH）
+- 部署目标：`E:\SteamLibrary\steamapps\common\Slay the Spire 2\mods\MapRoute\`
+- **游戏开着时 dll 被占用，复制会失败**：先退游戏再发版
+- 游戏必须**从 Steam 启动**（`steam://rungameid/2868840`）；直接跑 exe 会报 `Steam failed to initialize / No appID found`
+- 本机 NuGet 全局源是空的，工程根目录放了一份 `nuget.config` 指到 nuget.org
+
+## 反编译确认的事实（2026-11-26，sts2.dll，ilspycmd 11.2）
+
+- `MapPointType` = `Unassigned / Unknown / Shop / Treasure / RestSite / Monster / Elite / Boss / Ancient`
+- `ActMap`：`Grid[col,row]`（protected），public 有 `GetColumnCount() / GetRowCount() / GetAllMapPoints() / GetPointsInRow(int) / GetPoint(col,row) / StartingMapPoint / BossMapPoint / SecondBossMapPoint`
+  - 行 0 = 起点，行 `GetRowCount()-1` = 最后一排点，行 `GetRowCount()` = Boss；双 Boss 模式多一行
+- `MapPoint`：`coord{col,row}`、`PointType`、`Children`（HashSet）、`parents`
+- `StandardActMap` 生成规则：宽 7 列；7 条路径各从第 1 行随机列往上走，每步列变化 -1/0/+1，禁止交叉；最后一排全部 `RestSite`，倒数第 7 行 `Treasure`，第 1 行 `Monster`
+- mod 加载：`ModManager` 扫 `游戏exe目录\mods`（递归）找 `*.json` 清单，然后加载同目录 **`<manifest.id>.dll`**
+- `[ModInitializer("Initialize")]`：有它游戏就不自动 `PatchAll`，要自己 `new Harmony(id).PatchAll()`
+- `RunManager.GenerateMap()` → `Hook.ModifyGeneratedMap/AfterMapGenerated` → `NMapScreen.SetMap(map, seed, clearDrawings)`
+- `NMapScreen._paths`（private）：`Dictionary<(MapCoord,MapCoord), IReadOnlyList<TextureRect>>`，每条连接线是一组点状贴图；`GetLineEndpoint` 对 `NNormalMapPoint` 直接取 `Position`
+- 日志：`%APPDATA%\SlayTheSpire2\logs\godot.log`（当前）+ 带时间戳的历史
+
+## 算法
+
+筛选条件 = `统计哪种房间 × 最多/最少`，5 种房间：篝火(RestSite) / 商店 / 精英 / 小怪(Monster) / 问号(Unknown)。
+
+- 每个条件的贡献都是**可加的计数**（最少就是计数取负，统一成「越大越好」）
+- 多个条件之间是**字典序**：`Active` 列表里先点的优先，后面的只在前面打平时才起作用
+- 商店统计的是**末段商店**（行号 ≥ 总行数 2/3），也就是「后置商店」
+
+为什么全用计数：字典序要求「加上同一份后缀后，前者的优势不被抹平」。计数是可加的半格，满足；而「取最大值」那类指标（比如原来的「最晚商店行号」）会饱和，一饱和就由后面的分量决定，两遍 DP 会把真正最优的前缀剪掉，导致漏边（16 行图 seed=102 现形）。所以 v0.3 把商店也改成了计数。
+
+### 「所有并列最优路线」怎么求
+
+两遍 DP：
+- `down[n]` = 从 n 走到终点能拿的最好分（分量向量）
+- `up[n]` = 从起点走到 n 能拿的最好分
+- 边 (u→v) 在某条最优路线上 ⟺ `up[u] + down[v] == 全局最优`（逐分量相加比较）
+
+得到的是一组**边**而不是路线列表：并列最优可能几十条，按边去重后重叠段只画一次。代表性路线直接沿这些边走，所以日志和画出来的线不会互相矛盾。
+
+## UI
+
+图例底下两块（挂在 `%MapLegend` 里，所以只在地图界面出现，收起图例时一起隐藏）：
+
+- 上排「最多」：篝火 / 商店 / 精英 / 小怪 / 问号
+- 下排「最少」：商店 / 精英 / 小怪 / 问号（**没有最少篝火**——最后一排全是篝火，任何路线篝火数都 ≥1，「最少篝火」等于把整张图都选出来）
+- 同一时刻一种房间只能选一个方向；按钮左上角的数字是**优先级序号**（先点的优先）
+- 没选任何条件时不画线
+
+线色：
+
+| 条件 | 颜色 |
+|---|---|
+| 篝火 | 红 `#FF4040` |
+| 商店 | 绿 `#4DFF6B` |
+| 精英 | 紫 `#BF59FF` |
+| 小怪 | 蓝 `#4DA6FF` |
+| 问号 | 青 `#40E0D0` |
+| 多条件合并 | 金 `#FFD84D` |
+
+实现：**不自己画线**，反射读 `NMapScreen._paths`，把命中边的贴图 `Modulate` 改成路线色；第一次改之前记下原色，关掉时还原，所以走过/没走过的灰白状态不会丢。
+
+按钮和底板都用游戏自己的资源：底板是 `map_legend.tres` 套 `StyleBoxTexture`（和图例同一张羊皮纸），图标是 `map_{rest,shop,elite,monster,unknown}.tres`。不用文字标题（避开中文字体不确定的风险），只有序号是数字。
+
+## 离线自测
+
+```powershell
+dotnet run --project test\MapRoute.Check -- 200 10    # 200 张图 × 10 组条件（含最少、含字典序组合），全部穷举比对
+dotnet run --project test\MapRoute.Check -- 150 16    # 16 行点（真实行数），路径多到穷举会截断，截断的图只验路径合法
+```
+
+对照组验三件事：①DP 的最优分与穷举一致；②「所有并列最优路线」的**边集合**与穷举一致（多一条少一条都算错）；③代表性路线合法且分数自洽。
+
+两个被对照组抓出来的 bug：
+
+1. 单位元错：最大式指标初值给 `(0,0)`，会把「没有商店」算成「最晚商店在第 0 行」。
+2. 非单调组合：`max` 主指标 + `sum` 次指标在字典序下不单调，两遍 DP 会漏边。v0.3 起全部改成可加计数。
+
+还有一个「假失败」要注意：穷举被 40 万条上限截断时，不能拿截断结果比最优性，否则看起来像 DP 算错了。
+
+## 状态（2026-11-26 19:52，v0.3）
+
+- [x] .NET SDK、反编译、mod 加载链路
+- [x] 算法：条件组合 + 字典序；200 张图 × 10 组条件，边集合与穷举逐条一致
+- [x] 实机：v0.2 三按钮版本 KJ 截图确认可用（按钮偏左、黑色默认主题）
+- [ ] **v0.3 实机确认**：10 个按钮排布、羊皮纸底板有没有拉伸变形、序号、合并后的金色线
+- [ ] 待议：最少篝火被去掉；如果 KJ 想要，可以改成「除最后一排外的篝火数最少」
+- [ ] 待议：铺得太满时可以加档位（只画一条 / 画全部）
