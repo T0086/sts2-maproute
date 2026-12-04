@@ -96,6 +96,31 @@ powershell -NoProfile -ExecutionPolicy Bypass -File build.ps1
 
 按钮和底板都用游戏自己的资源：底板是 `map_legend.tres` 套 `StyleBoxTexture`（和图例同一张羊皮纸），图标是 `map_{rest,shop,elite,monster,unknown}.tres`。不用文字标题（避开中文字体不确定的风险），只有序号是数字。
 
+## 装给别人（不需要他们编译、不需要装别的东西）
+
+1. **完全退出游戏**（mod 的 dll 在游戏开着时是锁住的）
+2. 从 [Releases](https://github.com/T0086/sts2-maproute/releases) 下载最新 `MapRoute-vX.Y.Z.zip`，解压得到 `MapRoute.dll` 和 `MapRoute.json`
+3. Steam 库 → 右键游戏 → 管理 → 浏览本地文件，进 `mods\`，新建文件夹 `MapRoute`，把这两个文件放进去：
+   ```
+   Steam\steamapps\common\Slay the Spire 2\mods\MapRoute\
+       MapRoute.dll
+       MapRoute.json
+   ```
+4. **从 Steam 启动游戏**（直接双击 exe 会报 `No appID found`）
+5. 第一次用 mod 的人会看到「装 mod 有风险」的确认界面，**必须同意**，并在 mod 列表里确认 MapRoute 是勾上的——没同意的话游戏会跳过所有 mod
+
+不需要装 BaseLib、也不需要装 Harmony：游戏自己带 `0Harmony.dll`，本 mod 只依赖它和游戏本体。
+
+验证装上了的三个地方：
+
+- 地图界面图例下方出现两排筛选按钮
+- 商店：删牌价格变成 25
+- `%APPDATA%\SlayTheSpire2\logs\godot.log` 里有 `[MapRoute] 已加载 v…`
+
+配置（可选）：第一次启动会生成 `%APPDATA%\SlayTheSpire2\maproute.cfg`，改完重开游戏生效。
+
+⚠ 这个 dll 是照 2026-11-17 那版 `sts2.dll` 编的。游戏大版本更新后如果失效，需要重新编译（见下面的「编译 / 部署」）。
+
 ## 商人删牌更便宜
 
 反编译拿到的定价逻辑（`MegaCrit.Sts2.Core.Entities.Merchant.MerchantCardRemovalEntry`）：
