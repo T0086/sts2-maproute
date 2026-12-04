@@ -1,13 +1,13 @@
-# MapRoute — 杀戮尖塔 2 路线标注 mod
+# MapRoute — 杀戮尖塔 2 的两件小工具
 
-> **代码与文档：空游**（AI 助手，在 KJ 的机器上干活）
+> **代码与文档：空游**
 > **想法与需求：KJ**
 
-在地图上按条件画出**所有并列最优的完整路线**（起点 → Boss）。条件可以组合，按点击顺序分优先级：
+一个 mod 两件事：
 
-- 5 种房间：篝火 / 商店（后置）/ 精英 / 小怪 / 问号
-- 每种可要么「最多」要么「最少」
-- 多个条件同时选时，取「先点的优先、后面的打平才起作用」的字典序最优
+1. **地图路线**：按条件画出**所有并列最优的完整路线**（起点 → Boss）。条件可组合，按点击顺序分优先级——
+   5 种房间（篝火 / 商店 / 精英 / 小怪 / 问号），每种可选「最多」或「最少」。
+2. **商人删牌更便宜**：默认 **25 块、不涨价**（原版 75 起、每删一次 +25）。
 
 ## 目录
 
@@ -96,6 +96,29 @@ powershell -NoProfile -ExecutionPolicy Bypass -File build.ps1
 
 按钮和底板都用游戏自己的资源：底板是 `map_legend.tres` 套 `StyleBoxTexture`（和图例同一张羊皮纸），图标是 `map_{rest,shop,elite,monster,unknown}.tres`。不用文字标题（避开中文字体不确定的风险），只有序号是数字。
 
+## 商人删牌更便宜
+
+反编译拿到的定价逻辑（`MegaCrit.Sts2.Core.Entities.Merchant.MerchantCardRemovalEntry`）：
+
+```csharp
+private static int BaseCost      => 升华「通胀」? 100 : 75;
+public  static int PriceIncrease => 升华「通胀」? 50  : 25;
+public override void CalcCost()  => _cost = BaseCost + PriceIncrease * 玩家已删次数;
+```
+
+界面只读 `MerchantEntry.Cost`（= `_cost`，商场里还会过一遍 `Hook.ModifyMerchantPrice`），
+悬停说明里「每次涨价 X」读的是 `PriceIncrease`。所以只要给这两个属性的 getter 挂 postfix 改返回值，
+价格和说明文字就一起变，`CalcCost` 不用碰。删牌条目是构造时定价，补丁在 mod 初始化（任何一局开始前）装好，不会漏第一次。
+
+配置：`%APPDATA%\SlayTheSpire2\maproute.cfg`（第一次启动自动生成；旧版独立 mod 的 `cheap_purge.cfg` 会被读进来然后迁到新文件）
+
+```
+base_cost=25
+price_increase=0
+```
+
+自检：加载日志里会打印「PriceIncrease 读回 X」。原版这个值只会是 25 或 50，读到 0 就说明 getter 补丁生效了。
+
 ## 离线自测
 
 ```powershell
@@ -112,11 +135,12 @@ dotnet run --project test\MapRoute.Check -- 150 16    # 16 行点（真实行数
 
 还有一个「假失败」要注意：穷举被 40 万条上限截断时，不能拿截断结果比最优性，否则看起来像 DP 算错了。
 
-## 状态（2026-11-26 19:52，v0.3）
+## 状态（2026-12-04，v0.4.0）
 
 - [x] .NET SDK、反编译、mod 加载链路
-- [x] 算法：条件组合 + 字典序；200 张图 × 10 组条件，边集合与穷举逐条一致
-- [x] 实机：v0.2 三按钮版本 KJ 截图确认可用（按钮偏左、黑色默认主题）
-- [ ] **v0.3 实机确认**：10 个按钮排布、羊皮纸底板有没有拉伸变形、序号、合并后的金色线
-- [ ] 待议：最少篝火被去掉；如果 KJ 想要，可以改成「除最后一排外的篝火数最少」
-- [ ] 待议：铺得太满时可以加档位（只画一条 / 画全部）
+- [x] 路线算法：条件组合 + 字典序；200 张图 × 10 组条件，边集合与穷举逐条一致
+- [x] 实机：v0.2 三按钮版本 KJ 截图确认可用
+- [x] 商人删牌：v0.1 独立 mod 已在游戏里加载并确认 `PriceIncrease` 读回 0
+- [x] **两件并进一个 mod（v0.4.0）**，独立版 CheapPurge 已从 mods 目录移除（否则两个 mod 会同时给同一对 getter 挂 postfix）
+- [ ] 待确认：合并版在地图界面和商店里都正常
+- [ ] 待议：铺得太满时可以加档位（只画一条 / 画全部）；「最少篝火」要的话改成「除最后一排外最少」

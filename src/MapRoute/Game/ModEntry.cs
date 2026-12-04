@@ -5,6 +5,7 @@ using MegaCrit.Sts2.Core.Logging;
 using MegaCrit.Sts2.Core.Modding;
 using MegaCrit.Sts2.Core.Map;
 using MegaCrit.Sts2.Core.Nodes.Screens.Map;
+using MegaCrit.Sts2.Core.Entities.Merchant;
 using MapRoute.Game;
 
 namespace MapRoute;
@@ -22,11 +23,14 @@ public static class ModEntry
 
     public static void Initialize()
     {
+        MerchantPrice.Load();
         try
         {
             var harmony = new Harmony(ModId);
             harmony.PatchAll(typeof(ModEntry).Assembly);
-            Log.Info("[MapRoute] 已加载，补丁已装（v0.3：5 种房间 × 最多/最少，字典序组合，图上画线）");
+            Log.Info("[MapRoute] 已加载 v0.4：路线筛选（5 种房间 × 最多/最少，图上画线）" +
+                     $"+ 商人删牌 {MerchantPrice.BaseCost} + {MerchantPrice.PriceIncrease} × 已删次数" +
+                     $"（PriceIncrease 读回 {MerchantCardRemovalEntry.PriceIncrease}）");
         }
         catch (Exception ex)
         {

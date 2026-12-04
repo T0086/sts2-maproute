@@ -2,10 +2,10 @@
   "id": "MapRoute",
   "name": "Map Route Helper",
   "author": "空游",
-  "description": "标出篝火最多 / 商店最靠后 / 精英最多的路线。当前版本只往日志里写分析结果。",
-  "version": "0.1.0",
+  "description": "一、地图上按条件画出所有并列最优路线（篝火/商店/精英/小怪/问号，最多或最少，字典序组合）。二、商人删牌更便宜（默认 25 块不涨价，配置在 %APPDATA%\\SlayTheSpire2\\maproute.cfg）。",
+  "version": "0.4.0",
   "has_pck": false,
   "has_dll": true,
   "dependencies": [],
-  "affects_gameplay": false
+  "affects_gameplay": true
 }
