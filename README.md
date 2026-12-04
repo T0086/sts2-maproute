@@ -119,6 +119,25 @@ price_increase=0
 
 自检：加载日志里会打印「PriceIncrease 读回 X」。原版这个值只会是 25 或 50，读到 0 就说明 getter 补丁生效了。
 
+## 商店的两个特权（v0.5）
+
+**每局一次「倾家荡产」**：钱不够也能点买不起的商品，代价是身上所有钱被清空（不是扣原价）。
+
+- 实现只需要让「买得起」的判断放行：`MerchantEntry.EnoughGold` 的 getter 挂 postfix，return 真。
+  购买流程开头是 `if (!EnoughGold && !ignoreCost) 失败`，放行之后才能走到扣钱那一步。
+- 真正的扣钱在 `PlayerCmd.LoseGold` 里，内部就是 `player.Gold = max(0, Gold - amount)`——本来就夹到 0，
+  所以「钱不够」自动变成「交光所有钱」，不用手算。
+- 「每局一次」的标记放在 `LoseGold` 的前缀：这次要扣的比身上多 = 用了特权。这样完全不用碰
+  `OnTryPurchaseWrapper` / `OnTryPurchase` 那些 async 方法（Harmony 改 async 方法很脆）。
+- 副作用：特权还在时，所有商品都会显示成买得起（价格数字会变奶油色）。
+
+**底部「最贵 125」按钮**：用固定价买下店里最贵的现货（原价必须高于 125 才给买）。
+
+- 挂在 `NMerchantInventory.Initialize` 的 postfix，按钮自己定位在屏幕底部中间。
+- 买法：`OnTryPurchaseWrapper(inventory, ignoreCost: true)` 免费买下，然后手动补一次 `LoseGold(125)`。
+- 按钮上会给一句结果（「钱不够 125」「最贵才 90」「已买 150」），两秒后恢复。
+- 价格在 `maproute.cfg` 的 `flat_price` 里改。
+
 ## 离线自测
 
 ```powershell

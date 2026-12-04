@@ -28,9 +28,10 @@ public static class ModEntry
         {
             var harmony = new Harmony(ModId);
             harmony.PatchAll(typeof(ModEntry).Assembly);
-            Log.Info("[MapRoute] 已加载 v0.4：路线筛选（5 种房间 × 最多/最少，图上画线）" +
+            Log.Info("[MapRoute] 已加载 v0.5：路线筛选（5 种房间 × 最多/最少，图上画线）" +
                      $"+ 商人删牌 {MerchantPrice.BaseCost} + {MerchantPrice.PriceIncrease} × 已删次数" +
-                     $"（PriceIncrease 读回 {MerchantCardRemovalEntry.PriceIncrease}）");
+                     $"（PriceIncrease 读回 {MerchantCardRemovalEntry.PriceIncrease}）" +
+                     $"+ 每局一次「钱不够也买、交光钱」+ 底部按钮 {ShopExtras.FlatPrice} 买最贵");
         }
         catch (Exception ex)
         {

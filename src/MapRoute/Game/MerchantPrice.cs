@@ -69,6 +69,7 @@ internal static class MerchantPrice
                 }
                 if (key == "base_cost") BaseCost = n;
                 else if (key == "price_increase") PriceIncrease = n;
+                else if (key == "flat_price") ShopExtras.FlatPrice = n;
             }
 
             if (migrated)
@@ -88,7 +89,9 @@ internal static class MerchantPrice
         "# 商人删牌价格：_cost = base_cost + price_increase × 已删次数\n" +
         "# 游戏原版：base_cost 75（升华「通胀」100）、price_increase 25（同档 50）\n" +
         "base_cost=25\n" +
-        "price_increase=0\n";
+        "price_increase=0\n" +
+        "# 商店底部「买最贵」按钮的价格（原价高于这个数才给买）\n" +
+        "flat_price=125\n";
 }
 
 /// <summary>改第一次删牌的价格（含升华「通胀」那档，一起被覆盖）。</summary>
